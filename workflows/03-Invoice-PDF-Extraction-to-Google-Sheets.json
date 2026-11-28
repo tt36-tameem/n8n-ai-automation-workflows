@@ -1,0 +1,819 @@
+{
+  "name": "Invoice PDF Extraction to Google Sheets",
+  "nodes": [
+    {
+      "id": "s_title",
+      "name": "Note: Title",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        -480
+      ],
+      "parameters": {
+        "content": "## Invoice / Receipt PDF Extraction -> Google Sheets\nPortfolio / demo workflow by Tameem Soliman (CompletaScale). **Sample data only** - fictional vendor, fake invoices, nothing real is posted.\n\nDrop a PDF invoice in, get a clean spreadsheet row out. Totals are cross-checked, and anything that does not add up is routed to a *Needs Review* sheet with Slack alert instead of silently polluting the books.\n\nField extraction here is a **regex fallback** (no paid keys). The OpenAI extractor is wired but **disabled** until you add your own credential - use it for messy, unstructured layouts.",
+        "width": 1500,
+        "height": 230,
+        "color": 5
+      }
+    },
+    {
+      "id": "s_intake",
+      "name": "Note: 1 Intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        20
+      ],
+      "parameters": {
+        "content": "## 1. Intake\nWebhook `/invoice-intake` receives a PDF URL.\n\nIn production swap for **Gmail Trigger** (attachments), **Google Drive Trigger** (new file) or a form upload.",
+        "width": 480,
+        "height": 520,
+        "color": 6
+      }
+    },
+    {
+      "id": "s_extract",
+      "name": "Note: 2 Download & extract",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        20
+      ],
+      "parameters": {
+        "content": "## 2. Download & read the PDF\n**Download** pulls the file as binary, **Extract Text** reads it. Both have an *error output* (bad URL, corrupt or scanned PDF) that goes to Needs Review.\n\nScanned image PDFs need OCR - add an OCR step or the AI vision path.",
+        "width": 700,
+        "height": 520,
+        "color": 4
+      }
+    },
+    {
+      "id": "s_parse",
+      "name": "Note: 3 Parse & validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -140
+      ],
+      "parameters": {
+        "content": "## 3. Parse & validate\nParse pulls vendor, number, dates, line items and totals.\n\nValidation checks: required fields, subtotal + tax = total, line items = subtotal, due date after invoice date.",
+        "width": 700,
+        "height": 680,
+        "color": 7
+      }
+    },
+    {
+      "id": "s_out",
+      "name": "Note: 4 Outputs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        -140
+      ],
+      "parameters": {
+        "content": "## 4. Write the row\nValid -> **Invoices** sheet + Slack summary.\nInvalid or failed -> **Needs Review** sheet + Slack alert.\n\nMock endpoints here; swap in the disabled **Google Sheets** node (needs your credential and sheet ID).",
+        "width": 1100,
+        "height": 780,
+        "color": 2
+      }
+    },
+    {
+      "id": "s_error",
+      "name": "Note: Error handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        640
+      ],
+      "parameters": {
+        "content": "## Global error handling\nThe **Error Trigger** branch catches any unhandled failure.\n\nTo activate: Workflow Settings -> *Error Workflow* -> select **this workflow**.",
+        "width": 900,
+        "height": 320,
+        "color": 3
+      }
+    },
+    {
+      "id": "trg_hook",
+      "name": "Invoice Received (Webhook stand-in)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -60,
+        260
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-intake",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "{ \"ok\": true, \"accepted\": true, \"workflow\": \"Invoice PDF Extraction to Google Sheets\" }",
+          "responseContentType": "application/json"
+        }
+      }
+    },
+    {
+      "id": "trg_manual",
+      "name": "Manual Test (Sample Invoice)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        440
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "prep",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        340
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "prep_0",
+              "name": "invoice_url",
+              "value": "={{ ($json.body && $json.body.invoice_url) || $json.invoice_url }}",
+              "type": "string"
+            },
+            {
+              "id": "prep_1",
+              "name": "received_from",
+              "value": "={{ ($json.body && $json.body.received_from) || $json.received_from || \"unknown\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "download",
+      "name": "Download Invoice PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        340
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.invoice_url }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "extract",
+      "name": "Extract Text From PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        760,
+        280
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "fail_dl",
+      "name": "Flag: Download Failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        760,
+        440
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fail_dl_0",
+              "name": "validation_status",
+              "value": "needs_review",
+              "type": "string"
+            },
+            {
+              "id": "fail_dl_1",
+              "name": "invoice_number",
+              "value": "unknown",
+              "type": "string"
+            },
+            {
+              "id": "fail_dl_2",
+              "name": "vendor",
+              "value": "unknown",
+              "type": "string"
+            },
+            {
+              "id": "fail_dl_3",
+              "name": "issues",
+              "value": "={{ [\"Could not download PDF: \" + ($json.error ? ($json.error.message || \"request failed\") : \"request failed\")] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fail_ex",
+      "name": "Flag: Extraction Failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        440
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fail_ex_0",
+              "name": "validation_status",
+              "value": "needs_review",
+              "type": "string"
+            },
+            {
+              "id": "fail_ex_1",
+              "name": "invoice_number",
+              "value": "unknown",
+              "type": "string"
+            },
+            {
+              "id": "fail_ex_2",
+              "name": "vendor",
+              "value": "unknown",
+              "type": "string"
+            },
+            {
+              "id": "fail_ex_3",
+              "name": "issues",
+              "value": "={{ [\"Could not read PDF text (corrupt, encrypted or scanned): \" + ($json.error ? ($json.error.message || \"extract failed\") : \"extract failed\")] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "parse",
+      "name": "Parse Invoice Fields (regex, runnable)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// Regex field extraction (runs with no API key).\n// Swap-in option: enable the disabled \"AI Invoice Extractor\" agent for messy layouts.\nconst text = $input.first().json.text || '';\nconst grab = (label) => {\n  const m = text.match(new RegExp('(?:^|\\\\n)[ \\\\t]*' + label + '\\\\s*:?\\\\s*([^\\\\n]+)', 'i'));\n  return m ? m[1].trim() : null;\n};\nconst num = (s) => (s == null ? null : Number(String(s).replace(/[^0-9.\\-]/g, '')));\nconst items = [...text.matchAll(/Item:\\s*(.+?)\\s+-\\s+([0-9.,]+)/gi)].map((m) => ({ description: m[1].trim(), amount: num(m[2]) }));\nreturn [{ json: {\n  vendor: grab('Vendor'),\n  invoice_number: grab('Invoice Number'),\n  invoice_date: grab('Invoice Date'),\n  due_date: grab('Due Date'),\n  bill_to: grab('Bill To'),\n  currency: grab('Currency'),\n  subtotal: num(grab('Subtotal')),\n  tax: num(grab('Tax[^:]*')),\n  total: num(grab('(?<![A-Za-z])Total')),\n  line_items: items,\n  pages: $input.first().json.numpages || null,\n  extraction_method: 'regex_fallback (enable the AI agent for unstructured invoices)',\n} }];"
+      }
+    },
+    {
+      "id": "llm",
+      "name": "OpenAI Chat Model (needs your credential)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1180,
+        20
+      ],
+      "disabled": true,
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "agent",
+      "name": "AI Invoice Extractor (optional, disabled)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        20
+      ],
+      "disabled": true,
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Extract vendor, invoice_number, invoice_date, due_date, currency, subtotal, tax, total and line_items as JSON from this invoice text:\\n\\n\" + $json.text }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "validate",
+      "name": "Validate Totals & Required Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// Business-rule validation. Anything failing goes to the Needs Review sheet.\nconst d = $input.first().json;\nconst issues = [];\nfor (const f of ['vendor', 'invoice_number', 'invoice_date', 'total']) {\n  if (d[f] === null || d[f] === undefined || d[f] === '') issues.push('Missing field: ' + f);\n}\nif (d.subtotal != null && d.tax != null && d.total != null) {\n  const expected = Math.round((d.subtotal + d.tax) * 100) / 100;\n  if (Math.abs(expected - d.total) > 0.01) issues.push('Total mismatch: subtotal + tax = ' + expected + ' but invoice says ' + d.total);\n}\nif (d.line_items && d.line_items.length && d.subtotal != null) {\n  const sum = Math.round(d.line_items.reduce((a, i) => a + i.amount, 0) * 100) / 100;\n  if (Math.abs(sum - d.subtotal) > 0.01) issues.push('Line items sum to ' + sum + ' but subtotal is ' + d.subtotal);\n}\nif (d.invoice_date && d.due_date && new Date(d.due_date) < new Date(d.invoice_date)) issues.push('Due date is before invoice date');\nreturn [{ json: { ...d, validation_status: issues.length ? 'needs_review' : 'ok', issues, line_item_count: (d.line_items || []).length } }];"
+      }
+    },
+    {
+      "id": "ok_if",
+      "name": "Passed Validation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "v1",
+              "leftValue": "={{ $json.validation_status }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sheet_ok",
+      "name": "Append Row: Invoices (mock Google Sheets)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/sheets/append",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sheet: 'Invoices', vendor: $json.vendor, invoice_number: $json.invoice_number, invoice_date: $json.invoice_date, due_date: $json.due_date, currency: $json.currency, subtotal: $json.subtotal, tax: $json.tax, total: $json.total, line_items: $json.line_item_count, status: 'processed' }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "gs_off",
+      "name": "Google Sheets: Append Row (disabled, needs your credential)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2060,
+        -20
+      ],
+      "disabled": true,
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "slack_ok",
+      "name": "Slack: Invoice Processed (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2380,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#finance', text: 'Invoice ' + $('Validate Totals & Required Fields').first().json.invoice_number + ' from ' + $('Validate Totals & Required Fields').first().json.vendor + ' for ' + $('Validate Totals & Required Fields').first().json.currency + ' ' + $('Validate Totals & Required Fields').first().json.total + ' added to the sheet.' }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "review_rec",
+      "name": "Build Review Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2060,
+        420
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "review_rec_0",
+              "name": "vendor",
+              "value": "={{ $json.vendor || \"unknown\" }}",
+              "type": "string"
+            },
+            {
+              "id": "review_rec_1",
+              "name": "invoice_number",
+              "value": "={{ $json.invoice_number || \"unknown\" }}",
+              "type": "string"
+            },
+            {
+              "id": "review_rec_2",
+              "name": "total",
+              "value": "={{ $json.total ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "review_rec_3",
+              "name": "issues",
+              "value": "={{ ($json.issues || []).join(\"; \") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sheet_review",
+      "name": "Append Row: Needs Review (mock Google Sheets)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2340,
+        420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/sheets/append",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sheet: 'Needs Review', vendor: $json.vendor, invoice_number: $json.invoice_number, total: $json.total, status: 'needs_review', issues: $json.issues }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "slack_review",
+      "name": "Slack: Review Needed (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#finance', text: 'REVIEW NEEDED: invoice ' + $('Build Review Record').first().json.invoice_number + ' from ' + $('Build Review Record').first().json.vendor + ' - ' + $('Build Review Record').first().json.issues }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "err_trg",
+      "name": "On Workflow Error (Error Trigger)",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        780
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "err_fmt",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        780
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err_fmt_0",
+              "name": "workflow",
+              "value": "={{ $json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "err_fmt_1",
+              "name": "failed_node",
+              "value": "={{ $json.execution.lastNodeExecuted }}",
+              "type": "string"
+            },
+            {
+              "id": "err_fmt_2",
+              "name": "message",
+              "value": "={{ $json.execution.error.message }}",
+              "type": "string"
+            },
+            {
+              "id": "err_fmt_3",
+              "name": "execution_url",
+              "value": "={{ $json.execution.url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "err_slack",
+      "name": "Slack: Error Alert (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        780
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#automation-errors', text: 'Workflow failed: ' + $json.workflow + ' at ' + $json.failed_node + ' - ' + $json.message + ' ' + $json.execution_url }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Invoice Received (Webhook stand-in)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test (Sample Invoice)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Download Invoice PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Text From PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag: Download Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text From PDF": {
+      "main": [
+        [
+          {
+            "node": "Parse Invoice Fields (regex, runnable)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag: Extraction Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Invoice Fields (regex, runnable)": {
+      "main": [
+        [
+          {
+            "node": "Validate Totals & Required Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Totals & Required Fields": {
+      "main": [
+        [
+          {
+            "node": "Passed Validation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed Validation?": {
+      "main": [
+        [
+          {
+            "node": "Append Row: Invoices (mock Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Review Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag: Download Failed": {
+      "main": [
+        [
+          {
+            "node": "Build Review Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag: Extraction Failed": {
+      "main": [
+        [
+          {
+            "node": "Build Review Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Review Record": {
+      "main": [
+        [
+          {
+            "node": "Append Row: Needs Review (mock Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Row: Invoices (mock Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Slack: Invoice Processed (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Row: Needs Review (mock Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Slack: Review Needed (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error (Error Trigger)": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Slack: Error Alert (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (needs your credential)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Invoice Extractor (optional, disabled)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {
+    "Manual Test (Sample Invoice)": [
+      {
+        "json": {
+          "invoice_url": "http://127.0.0.1:8765/files/invoice-northwind-0042.pdf",
+          "received_from": "accounts@example.com"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "PDF invoice URL -> download -> extract text -> parse fields (regex fallback, optional OpenAI agent) -> validate totals -> Invoices sheet or Needs Review sheet + Slack. Error outputs on download/extract plus Error Trigger. Sample data only."
+  }
+}

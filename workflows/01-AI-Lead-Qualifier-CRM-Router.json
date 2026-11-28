@@ -1,0 +1,1022 @@
+{
+  "name": "AI Lead Qualifier & CRM Router",
+  "nodes": [
+    {
+      "id": "sticky_title",
+      "name": "Note: Title",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -180
+      ],
+      "parameters": {
+        "content": "## AI Lead Qualifier & CRM Router\nPortfolio workflow \u2014 Tameem Soliman, CompletaScale\n\nLocal demo with **sample data only**. The qualifier that actually runs is the **Code fallback** (budget + intent keywords). The OpenAI Chat Model and AI Agent are configured but **disabled** until an API key is added \u2014 no paid keys were used here.",
+        "width": 1260,
+        "height": 200,
+        "color": 5
+      }
+    },
+    {
+      "id": "sticky_intake",
+      "name": "Note: 1 Intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        80
+      ],
+      "parameters": {
+        "content": "## 1. Intake\nWebsite form leads arrive on the webhook (`/lead-intake`).\n\nThe Manual Trigger is for editor tests and carries the same sample lead used in the captured run.",
+        "width": 340,
+        "height": 560,
+        "color": 6
+      }
+    },
+    {
+      "id": "sticky_normalize",
+      "name": "Note: 2 Normalize",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        300,
+        80
+      ],
+      "parameters": {
+        "content": "## 2. Normalize\nMap common form field names (`full_name`, `budget_range`, `project_details`, \u2026) onto a single lead shape the rest of the workflow can use.",
+        "width": 300,
+        "height": 560,
+        "color": 4
+      }
+    },
+    {
+      "id": "sticky_qualify",
+      "name": "Note: 3 Qualify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -20
+      ],
+      "parameters": {
+        "content": "## 3. Qualify\n**Runnable path:** Code fallback scores budget bands, intent keywords, and contact completeness, then sets `tier` to hot / warm / cold.\n\n**Optional LLM path (disabled):** OpenAI Chat Model + AI Agent. Enable these and connect an OpenAI credential when you want model-based qualification.",
+        "width": 420,
+        "height": 760,
+        "color": 5
+      }
+    },
+    {
+      "id": "sticky_route",
+      "name": "Note: 4 Route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "content": "## 4. Route\nSwitch on `tier`.\n\nHot \u2192 CRM + Slack notify + priority email draft\nWarm \u2192 CRM + email draft + wait + follow-up draft\nCold \u2192 CRM + nurture email draft",
+        "width": 320,
+        "height": 560,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky_hot",
+      "name": "Note: HOT branch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        -200
+      ],
+      "parameters": {
+        "content": "## HOT branch\nImmediate sales path: store the lead, post a Slack-compatible notification to a **local mock webhook**, and compose a priority outreach draft.\n\nThe official Slack node is included but **disabled** (no Slack credentials on this local instance).",
+        "width": 1420,
+        "height": 320,
+        "color": 1
+      }
+    },
+    {
+      "id": "sticky_warm",
+      "name": "Note: WARM branch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        200
+      ],
+      "parameters": {
+        "content": "## WARM branch\nStore the lead, compose a first-touch draft, wait, then compose a follow-up draft.\n\n**Demo wait is 2 seconds** so this run can finish and show green. In production this would be a 24-hour (or business-day) delay. The official Send Email node is **disabled** (no SMTP credentials here); the Set nodes hold the drafts.",
+        "width": 1420,
+        "height": 360,
+        "color": 0
+      }
+    },
+    {
+      "id": "sticky_cold",
+      "name": "Note: COLD branch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1480,
+        640
+      ],
+      "parameters": {
+        "content": "## COLD branch\nStore the lead and compose a low-pressure nurture draft. No Slack ping and no timed follow-up in this path.",
+        "width": 900,
+        "height": 280,
+        "color": 4
+      }
+    },
+    {
+      "id": "trigger_manual",
+      "name": "Manual Test (Sample Lead)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "trigger_webhook",
+      "name": "Website Form Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "{ \"ok\": true, \"accepted\": true, \"workflow\": \"AI Lead Qualifier & CRM Router\" }",
+          "responseContentType": "application/json"
+        }
+      }
+    },
+    {
+      "id": "set_normalize",
+      "name": "Normalize Lead Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        340,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a_name",
+              "name": "name",
+              "value": "={{ $json.full_name || $json.name || $json.body?.full_name || $json.body?.name || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_email",
+              "name": "email",
+              "value": "={{ $json.email || $json.body?.email || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_phone",
+              "name": "phone",
+              "value": "={{ $json.phone || $json.body?.phone || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_company",
+              "name": "company",
+              "value": "={{ $json.company_name || $json.company || $json.body?.company_name || $json.body?.company || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_website",
+              "name": "website",
+              "value": "={{ $json.website_url || $json.website || $json.body?.website_url || $json.body?.website || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_budget",
+              "name": "budget",
+              "value": "={{ $json.budget_range || $json.budget || $json.body?.budget_range || $json.body?.budget || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_message",
+              "name": "message",
+              "value": "={{ $json.project_details || $json.message || $json.body?.project_details || $json.body?.message || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_source",
+              "name": "source",
+              "value": "={{ $json.how_did_you_hear || $json.source || $json.body?.how_did_you_hear || $json.body?.source || 'website-form' }}",
+              "type": "string"
+            },
+            {
+              "id": "a_service",
+              "name": "service",
+              "value": "={{ $json.service_needed || $json.service || $json.body?.service_needed || $json.body?.service || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "llm_openai",
+      "name": "OpenAI Chat Model (needs API key)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        700,
+        80
+      ],
+      "disabled": true,
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ai_agent",
+      "name": "AI Qualification Agent (needs API key)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        260
+      ],
+      "disabled": true,
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Qualify this website lead for CompletaScale, a web and AI development studio. Return only JSON with keys tier (hot|warm|cold), score (0-100), and reasons (array of short strings). Lead: \" + JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "You are a lead qualification assistant. Be conservative. Do not invent facts that are not in the lead payload. Output valid JSON only."
+        }
+      }
+    },
+    {
+      "id": "code_qualify",
+      "name": "Code Fallback: Score Lead (runnable, no API key)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// AI Lead Qualifier \u2014 Code fallback (runnable without paid API keys)\n// This node scores a lead from budget + intent keywords and is the path\n// that actually runs in this local demo.\n// To use a real LLM instead: add an OpenAI credential, enable the disabled\n// \"OpenAI Chat Model\" and \"AI Qualification Agent\" nodes, and route\n// Normalize Lead Fields into the agent.\n\nconst item = $input.first().json;\n\nconst text = [item.message, item.service, item.company, item.budget]\n  .filter(Boolean)\n  .join(' ')\n  .toLowerCase();\n\nconst HOT_PHRASES = [\n  'ready to start',\n  'start immediately',\n  'asap',\n  'this week',\n  'urgent',\n  'looking to hire',\n  'hire now',\n  'need a quote',\n  \"let's book\",\n  'lets book',\n  'kick off',\n  'kickoff',\n];\n\nconst WARM_PHRASES = [\n  'interested',\n  'exploring',\n  'proposal',\n  'pricing',\n  'quote',\n  'next month',\n  'next quarter',\n  'want to learn',\n  'looking for',\n  'would like',\n  'considering',\n];\n\nconst COLD_PHRASES = [\n  'just looking',\n  'just browsing',\n  'researching',\n  'maybe later',\n  'student',\n  'curious',\n  'no budget',\n  'free only',\n  'someday',\n];\n\nfunction hits(phrases) {\n  return phrases.filter((phrase) => text.includes(phrase));\n}\n\nconst hotHits = hits(HOT_PHRASES);\nconst warmHits = hits(WARM_PHRASES);\nconst coldHits = hits(COLD_PHRASES);\n\nlet budgetValue = null;\nconst budgetRaw = String(item.budget ?? '').replace(/,/g, '');\nconst numeric = budgetRaw.match(/(\\d+(?:\\.\\d+)?)/);\nif (numeric) budgetValue = Number(numeric[1]);\n\nlet budgetScore = 15;\nlet budgetReason = 'Budget not provided or could not be parsed';\nif (budgetValue !== null) {\n  if (budgetValue >= 5000) {\n    budgetScore = 40;\n    budgetReason = `Budget ${budgetValue} is in the high band (\u2265 5000)`;\n  } else if (budgetValue >= 1500) {\n    budgetScore = 25;\n    budgetReason = `Budget ${budgetValue} is in the mid band (1500\u20134999)`;\n  } else {\n    budgetScore = 8;\n    budgetReason = `Budget ${budgetValue} is in the low band (< 1500)`;\n  }\n} else if (/enterprise|serious budget|flexible budget|open budget/.test(text)) {\n  budgetScore = 35;\n  budgetReason = 'Enterprise or flexible-budget language found';\n}\n\nlet intentScore = 10;\nlet intentReason = 'No strong intent keywords matched';\nif (coldHits.length && !hotHits.length) {\n  intentScore = 5;\n  intentReason = `Cooling language: ${coldHits.join(', ')}`;\n} else if (hotHits.length) {\n  intentScore = 50;\n  intentReason = `High-intent phrases: ${hotHits.join(', ')}`;\n} else if (warmHits.length) {\n  intentScore = 30;\n  intentReason = `Exploratory / mid-intent phrases: ${warmHits.join(', ')}`;\n}\n\nconst hasEmail = Boolean(item.email);\nconst hasName = Boolean(item.name);\nconst contactScore = (hasEmail ? 8 : 0) + (hasName ? 2 : 0);\nconst contactReason = hasEmail && hasName\n  ? 'Name and email present'\n  : hasEmail\n    ? 'Email present, name missing'\n    : 'Missing contact details';\n\nlet score = budgetScore + intentScore + contactScore;\nif (score > 100) score = 100;\n\nlet tier = 'cold';\nif (score >= 70 || (hotHits.length && budgetScore >= 25)) {\n  tier = 'hot';\n} else if (score >= 40) {\n  tier = 'warm';\n}\n\nreturn [\n  {\n    json: {\n      ...item,\n      tier,\n      score,\n      qualification: {\n        method: 'code_fallback_keyword_and_budget_scoring',\n        label: 'Code fallback (no paid API keys). Enable the AI Agent path when an OpenAI key is connected.',\n        score,\n        tier,\n        reasons: [budgetReason, intentReason, contactReason],\n        signals: {\n          budgetValue,\n          budgetScore,\n          intentScore,\n          contactScore,\n          hotHits,\n          warmHits,\n          coldHits,\n        },\n      },\n    },\n  },\n];\n"
+      }
+    },
+    {
+      "id": "switch_tier",
+      "name": "Route by Lead Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1140,
+        400
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c_hot",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c_warm",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c_cold",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cold"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "hot_crm",
+      "name": "HOT: Add to CRM (local mock)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/crm/leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  source: 'ai-lead-qualifier',\n  tier: $json.tier,\n  score: $json.score,\n  name: $json.name,\n  email: $json.email,\n  phone: $json.phone,\n  company: $json.company,\n  website: $json.website,\n  budget: $json.budget,\n  service: $json.service,\n  message: $json.message,\n  qualification: $json.qualification,\n}) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "hot_slack_http",
+      "name": "HOT: Slack-compatible notify (local mock)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  channel: '#sales-leads',\n  text: 'Hot lead: ' + $json.name + ' at ' + ($json.company || 'unknown company') + ' \u2014 score ' + $json.score + '/100. ' + ($json.message || ''),\n  tier: $json.tier,\n  email: $json.email,\n}) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "hot_email",
+      "name": "HOT: Priority email draft",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2200,
+        -80
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "h_to",
+              "name": "to",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "h_from",
+              "name": "from",
+              "value": "Tameem Soliman <tameem@completascale.com>",
+              "type": "string"
+            },
+            {
+              "id": "h_subject",
+              "name": "subject",
+              "value": "={{ 'Next step on your ' + ($json.service || 'project') + ' \u2014 CompletaScale' }}",
+              "type": "string"
+            },
+            {
+              "id": "h_body",
+              "name": "body",
+              "value": "={{ 'Hi ' + ($json.name || 'there').split(' ')[0] + ',\\n\\nThanks for getting in touch about ' + ($json.service || 'a new project') + ( $json.company ? ' for ' + $json.company : '') + '. I read through your note and would like to learn a bit more about the workflow you want to put in place, then share a clear scope and next step.\\n\\nIf useful, reply with a couple of times that work for a short call this week.\\n\\nTameem Soliman\\nCompletaScale\\ntameem@completascale.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "h_status",
+              "name": "draft_status",
+              "value": "composed_not_sent",
+              "type": "string"
+            },
+            {
+              "id": "h_tier",
+              "name": "tier",
+              "value": "={{ $json.tier }}",
+              "type": "string"
+            },
+            {
+              "id": "h_score",
+              "name": "score",
+              "value": "={{ $json.score }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "hot_slack_official",
+      "name": "HOT: Slack node (disabled, needs Slack credentials)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2540,
+        -80
+      ],
+      "disabled": true,
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "#sales-leads"
+        },
+        "text": "={{ 'Hot lead: ' + $json.name + ' at ' + ($json.company || 'unknown') + ' \u2014 score ' + $json.score + '/100' }}"
+      }
+    },
+    {
+      "id": "warm_crm",
+      "name": "WARM: Add to CRM (local mock)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/crm/leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  source: 'ai-lead-qualifier',\n  tier: $json.tier,\n  score: $json.score,\n  name: $json.name,\n  email: $json.email,\n  phone: $json.phone,\n  company: $json.company,\n  website: $json.website,\n  budget: $json.budget,\n  service: $json.service,\n  message: $json.message,\n  qualification: $json.qualification,\n}) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "warm_email",
+      "name": "WARM: First-touch email draft",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1860,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "w_to",
+              "name": "to",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "w_from",
+              "name": "from",
+              "value": "Tameem Soliman <tameem@completascale.com>",
+              "type": "string"
+            },
+            {
+              "id": "w_subject",
+              "name": "subject",
+              "value": "={{ 'Thanks for your enquiry \u2014 ' + ($json.service || 'CompletaScale') }}",
+              "type": "string"
+            },
+            {
+              "id": "w_body",
+              "name": "body",
+              "value": "={{ 'Hi ' + ($json.name || 'there').split(' ')[0] + ',\\n\\nThanks for reaching out about ' + ($json.service || 'your project') + ( $json.company ? ' for ' + $json.company : '') + '. I would be glad to share how a conversion-focused site and an AI workflow could fit what you described, including a practical first version rather than a large build.\\n\\nReply when you would like to go over it, even if that is later in the quarter.\\n\\nTameem Soliman\\nCompletaScale\\ntameem@completascale.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "w_status",
+              "name": "draft_status",
+              "value": "composed_not_sent",
+              "type": "string"
+            },
+            {
+              "id": "w_tier",
+              "name": "tier",
+              "value": "={{ $json.tier }}",
+              "type": "string"
+            },
+            {
+              "id": "w_score",
+              "name": "score",
+              "value": "={{ $json.score }}",
+              "type": "number"
+            },
+            {
+              "id": "w_email_addr",
+              "name": "lead_email",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "w_name",
+              "name": "lead_name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "w_company",
+              "name": "lead_company",
+              "value": "={{ $json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "w_service",
+              "name": "lead_service",
+              "value": "={{ $json.service }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "warm_wait",
+      "name": "WARM: Wait (2s demo / 24h in production)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        360
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "warm_followup",
+      "name": "WARM: Follow-up email draft",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2540,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "wf_to",
+              "name": "to",
+              "value": "={{ $json.to || $json.lead_email || $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "wf_from",
+              "name": "from",
+              "value": "Tameem Soliman <tameem@completascale.com>",
+              "type": "string"
+            },
+            {
+              "id": "wf_subject",
+              "name": "subject",
+              "value": "={{ \"Following up on your \" + ($json.lead_service || $json.service || \"project\") + \" enquiry\" }}",
+              "type": "string"
+            },
+            {
+              "id": "wf_body",
+              "name": "body",
+              "value": "={{ 'Hi ' + (($json.lead_name || $json.name || 'there').split(' ')[0]) + ',\\n\\nJust checking in on the note I sent about ' + ($json.lead_service || $json.service || 'your project') + '. If the timing is better later, I am happy to pick this up then. If you already have a brief or a couple of example sites you like, feel free to send them through.\\n\\nTameem Soliman\\nCompletaScale\\ntameem@completascale.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "wf_status",
+              "name": "draft_status",
+              "value": "composed_not_sent",
+              "type": "string"
+            },
+            {
+              "id": "wf_note",
+              "name": "timing_note",
+              "value": "Demo wait was 2 seconds. Production delay would be 24 hours or one business day.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "warm_send_disabled",
+      "name": "WARM: Send Email (disabled, needs SMTP credentials)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2880,
+        360
+      ],
+      "disabled": true,
+      "parameters": {
+        "fromEmail": "tameem@completascale.com",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.body }}"
+      }
+    },
+    {
+      "id": "cold_crm",
+      "name": "COLD: Add to CRM (local mock)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        720
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/crm/leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  source: 'ai-lead-qualifier',\n  tier: $json.tier,\n  score: $json.score,\n  name: $json.name,\n  email: $json.email,\n  phone: $json.phone,\n  company: $json.company,\n  website: $json.website,\n  budget: $json.budget,\n  service: $json.service,\n  message: $json.message,\n  qualification: $json.qualification,\n}) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "cold_email",
+      "name": "COLD: Nurture email draft",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1860,
+        720
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c_to",
+              "name": "to",
+              "value": "={{ $json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "c_from",
+              "name": "from",
+              "value": "Tameem Soliman <tameem@completascale.com>",
+              "type": "string"
+            },
+            {
+              "id": "c_subject",
+              "name": "subject",
+              "value": "A few ways CompletaScale can help when you are ready",
+              "type": "string"
+            },
+            {
+              "id": "c_body",
+              "name": "body",
+              "value": "={{ 'Hi ' + ($json.name || 'there').split(' ')[0] + ',\\n\\nThanks for visiting CompletaScale. If you later decide to move forward with a website, a custom web app, or an AI workflow, I am happy to talk through a focused first version.\\n\\nNo rush \u2014 feel free to reply whenever it is useful.\\n\\nTameem Soliman\\nCompletaScale\\ntameem@completascale.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "c_status",
+              "name": "draft_status",
+              "value": "composed_not_sent",
+              "type": "string"
+            },
+            {
+              "id": "c_tier",
+              "name": "tier",
+              "value": "={{ $json.tier }}",
+              "type": "string"
+            },
+            {
+              "id": "c_score",
+              "name": "score",
+              "value": "={{ $json.score }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "note_err",
+      "name": "Note: Error handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        700
+      ],
+      "parameters": {
+        "content": "## Global error handling\nThe CRM / notify HTTP nodes retry twice before failing. Any unhandled failure triggers the **Error Trigger** branch below, which alerts Slack with the failed node, message and execution link.\n\nTo activate: Workflow Settings -> *Error Workflow* -> select **this workflow**.",
+        "width": 900,
+        "height": 340,
+        "color": 3
+      }
+    },
+    {
+      "id": "err_trg",
+      "name": "On Workflow Error (Error Trigger)",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        860
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "err_fmt",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        320,
+        860
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e0",
+              "name": "workflow",
+              "value": "={{ $json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "e1",
+              "name": "failed_node",
+              "value": "={{ $json.execution.lastNodeExecuted }}",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "message",
+              "value": "={{ $json.execution.error.message }}",
+              "type": "string"
+            },
+            {
+              "id": "e3",
+              "name": "execution_url",
+              "value": "={{ $json.execution.url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "err_slack",
+      "name": "Slack: Error Alert (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        860
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#automation-errors', text: 'Workflow failed: ' + $json.workflow + ' at ' + $json.failed_node + ' - ' + $json.message + ' ' + $json.execution_url }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Test (Sample Lead)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website Form Lead": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Fields": {
+      "main": [
+        [
+          {
+            "node": "Code Fallback: Score Lead (runnable, no API key)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (needs API key)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Qualification Agent (needs API key)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Fallback: Score Lead (runnable, no API key)": {
+      "main": [
+        [
+          {
+            "node": "Route by Lead Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Lead Tier": {
+      "main": [
+        [
+          {
+            "node": "HOT: Add to CRM (local mock)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HOT: Slack-compatible notify (local mock)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HOT: Priority email draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WARM: Add to CRM (local mock)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "WARM: First-touch email draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "COLD: Add to CRM (local mock)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "COLD: Nurture email draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WARM: First-touch email draft": {
+      "main": [
+        [
+          {
+            "node": "WARM: Wait (2s demo / 24h in production)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WARM: Wait (2s demo / 24h in production)": {
+      "main": [
+        [
+          {
+            "node": "WARM: Follow-up email draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error (Error Trigger)": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Slack: Error Alert (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {
+    "Manual Test (Sample Lead)": [
+      {
+        "json": {
+          "full_name": "Sarah Mitchell",
+          "email": "sarah.mitchell@example.com",
+          "phone": "+1-415-555-0198",
+          "company_name": "Northline Dental Group",
+          "website_url": "https://northlinedental.example.com",
+          "budget_range": "2500",
+          "project_details": "Interested in a proposal for a new clinic marketing site and an AI lead-routing workflow. Exploring options for next quarter.",
+          "how_did_you_hear": "completascale.com/contact",
+          "service_needed": "Website + AI workflow"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Website form lead \u2192 normalize \u2192 Code-node qualification fallback (budget + intent keywords; optional disabled OpenAI Agent) \u2192 hot/warm/cold routing to a local mock CRM, Slack-compatible notify, email drafts, and a wait + follow-up. Sample data only."
+  }
+}

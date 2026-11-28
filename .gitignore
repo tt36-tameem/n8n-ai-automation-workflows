@@ -1,0 +1,4 @@
+node_modules/
+mock-server/requests.jsonl
+mock-server/server.log
+.DS_Store

@@ -1,0 +1,891 @@
+{
+  "name": "AI Inbound Email Auto-Responder + Booking",
+  "nodes": [
+    {
+      "id": "s_title",
+      "name": "Note: Title",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        -480
+      ],
+      "parameters": {
+        "content": "## AI Inbound Email Auto-Responder + Booking\nPortfolio / demo workflow by Tameem Soliman (CompletaScale). **Sample data only** - no real emails are sent.\n\nEvery inbound enquiry gets a classified, personalised reply in seconds, with live booking slots when someone wants a call. Anything the system cannot send is queued for a human instead of being lost.\n\nThe intent classifier that runs here is a **keyword fallback** (no paid keys needed). The OpenAI classifier is wired but **disabled** until you add your own credential.",
+        "width": 1500,
+        "height": 220,
+        "color": 5
+      }
+    },
+    {
+      "id": "s_intake",
+      "name": "Note: 1 Intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        20
+      ],
+      "parameters": {
+        "content": "## 1. Intake\nWebhook `/inbound-email` stands in for a real mailbox.\n\nIn production replace it with the **Email Trigger (IMAP)** or **Gmail Trigger** node - the rest of the flow is unchanged.\n\n**Normalize** maps different payload shapes to one email shape and strips quoted replies.",
+        "width": 560,
+        "height": 640,
+        "color": 6
+      }
+    },
+    {
+      "id": "s_guard",
+      "name": "Note: 2 Guard",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        20
+      ],
+      "parameters": {
+        "content": "## 2. Input guard\nRejects payloads with no sender or empty body and logs them, instead of letting a bad item crash the run.",
+        "width": 300,
+        "height": 640,
+        "color": 4
+      }
+    },
+    {
+      "id": "s_classify",
+      "name": "Note: 3 Classify & route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -200
+      ],
+      "parameters": {
+        "content": "## 3. Classify & route\nIntent: **booking / pricing / support / spam / other**.\n\nSpam and unknown mail is logged and never auto-replied to.\n\nOptional AI path: enable *AI Intent Classifier* + *OpenAI Chat Model* (needs your own OpenAI credential).",
+        "width": 760,
+        "height": 920,
+        "color": 7
+      }
+    },
+    {
+      "id": "s_reply",
+      "name": "Note: 4 Reply, log, alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        -60
+      ],
+      "parameters": {
+        "content": "## 4. Reply, log, alert\nOne shared **Send Reply** node (mock email API here; swap for Gmail / SMTP / Outlook).\n\n**Error output** of Send Reply goes to *Queue for Human Follow-up* - the lead is logged as `send_failed` and a Slack alert fires.\n\nEvery outcome is appended to a Google-Sheets-style log.",
+        "width": 1340,
+        "height": 640,
+        "color": 2
+      }
+    },
+    {
+      "id": "s_error",
+      "name": "Note: Error handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        720
+      ],
+      "parameters": {
+        "content": "## Global error handling\nThe **Error Trigger** branch catches any unhandled failure.\n\nTo activate: Workflow Settings -> *Error Workflow* -> select **this workflow**.\n\nIt posts the failed node, error message and execution URL to Slack.",
+        "width": 900,
+        "height": 360,
+        "color": 3
+      }
+    },
+    {
+      "id": "trg_hook",
+      "name": "Inbound Email (Webhook stand-in)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -60,
+        360
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-email",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "{ \"ok\": true, \"accepted\": true, \"workflow\": \"AI Inbound Email Auto-Responder + Booking\" }",
+          "responseContentType": "application/json"
+        }
+      }
+    },
+    {
+      "id": "trg_manual",
+      "name": "Manual Test (Sample Email)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        540
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "normalize",
+      "name": "Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        440
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst p = raw.body && typeof raw.body === 'object' ? raw.body : raw;   // webhook wraps payload in \"body\"\nconst from = p.from || {};\nconst clean = (t) => String(t || '').split(/\\n(?:On .* wrote:|>.*)/)[0].trim();   // drop quoted replies\nreturn [{ json: {\n  from_name: p.from_name || from.name || '',\n  from_email: String(p.from_email || from.email || '').trim().toLowerCase(),\n  subject: String(p.subject || '(no subject)').trim(),\n  body: clean(p.body_text || p.body || p.text),\n  message_id: p.message_id || '',\n  received_at: new Date().toISOString(),\n} }];"
+      }
+    },
+    {
+      "id": "guard",
+      "name": "Valid Sender & Body?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        440
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "g1",
+              "leftValue": "={{ ($json.from_email.includes(\"@\") && $json.body.length > 0) ? \"ok\" : \"bad\" }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "log_rejected",
+      "name": "Log Rejected Input (mock Sheets)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/sheets/append",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sheet: 'Inbound Email Log', status: 'rejected_invalid_input', received_at: $json.received_at, from: $json.from_email, subject: $json.subject }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "classify",
+      "name": "Classify Intent (runnable, no API key)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Intent classifier (runs with no API key).\n// Swap-in option: enable the \"AI Intent Classifier\" agent + OpenAI model nodes\n// and route Normalize Email into it instead.\nconst e = $input.first().json;\nconst text = (e.subject + ' ' + e.body).toLowerCase();\n\nconst RULES = [\n  { intent: 'spam',    words: ['unsubscribe', 'seo services', 'guaranteed ranking', 'crypto', 'casino', 'backlinks', 'loan offer'] },\n  { intent: 'booking', words: ['book', 'call', 'meeting', 'schedule', 'demo', 'availability', 'appointment', 'discuss'] },\n  { intent: 'pricing', words: ['price', 'pricing', 'quote', 'cost', 'how much', 'rates', 'budget', 'estimate'] },\n  { intent: 'support', words: ['bug', 'broken', 'not working', 'error', 'issue', 'help', 'problem', 'cannot', \"can't\"] },\n];\n\nlet intent = 'other';\nconst matched = {};\nfor (const r of RULES) {\n  const hits = r.words.filter((w) => text.includes(w));\n  if (hits.length) matched[r.intent] = hits;\n}\n// Priority: spam > booking > pricing > support\nfor (const name of ['spam', 'booking', 'pricing', 'support']) {\n  if (matched[name]) { intent = name; break; }\n}\nconst budgetMatch = (e.body || '').replace(/,/g, '').match(/\\$\\s?(\\d{3,6})/);\nreturn [{ json: { ...e, intent, matchedKeywords: matched[intent] || [], budgetMentioned: budgetMatch ? Number(budgetMatch[1]) : null,\n  classifier: 'keyword_fallback (enable the AI agent path with an OpenAI credential)' } }];"
+      }
+    },
+    {
+      "id": "llm",
+      "name": "OpenAI Chat Model (needs your credential)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        860,
+        -20
+      ],
+      "disabled": true,
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "agent",
+      "name": "AI Intent Classifier (optional, disabled)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -20
+      ],
+      "disabled": true,
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Classify this email as one of booking, pricing, support, spam, other. Reply with the single word only.\\n\\nSubject: \" + $json.subject + \"\\n\\n\" + $json.body }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "route",
+      "name": "Route by Intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1160,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "booking",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "booking"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "pricing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pricing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "support",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "support"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "spam / other"
+        }
+      }
+    },
+    {
+      "id": "slots",
+      "name": "Fetch Open Booking Slots (mock calendar)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        40
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8765/calendar/availability",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "reply_booking",
+      "name": "Draft Reply: Booking",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        40
+      ],
+      "parameters": {
+        "jsCode": "const e = $('Classify Intent (runnable, no API key)').first().json;\nconst slots = $input.first().json.slots || [];\nconst slotLines = slots.map((s) => '  - ' + s.date + ' at ' + s.start + ' (' + s.timezone + ')').join('\\n');\nconst first = (e.from_name || 'there').split(' ')[0];\nconst body = [\n  'Hi ' + first + ',',\n  '',\n  'Thanks for getting in touch - a call sounds like a good next step.',\n  '',\n  'These slots are open right now:',\n  slotLines,\n  '',\n  'Or pick any time that suits you here: https://cal.example.com/your-booking-link',\n  '',\n  'Kind regards,',\n  'Tameem Soliman',\n  'CompletaScale',\n  '',\n  '(Demo auto-reply generated by an n8n portfolio workflow.)',\n].join('\\n');\nreturn [{ json: { to: e.from_email, subject: 'Re: ' + e.subject, body, intent: 'booking', inReplyTo: e.message_id } }];"
+      }
+    },
+    {
+      "id": "reply_pricing",
+      "name": "Draft Reply: Pricing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        220
+      ],
+      "parameters": {
+        "jsCode": "const e = $('Classify Intent (runnable, no API key)').first().json;\n\nconst first = (e.from_name || 'there').split(' ')[0];\nconst body = [\n  'Hi ' + first + ',',\n  '',\n  'Thanks for asking about pricing. Most projects fall into three bands:',\n  '  - Conversion landing page: from $249',\n  '  - Lead follow-up automation: from $149',\n  '  - Website + lead system: from $699',\n  '',\n  'A short call lets me quote your exact scope: https://cal.example.com/your-booking-link',\n  '',\n  'Kind regards,',\n  'Tameem Soliman',\n  'CompletaScale',\n  '',\n  '(Demo auto-reply generated by an n8n portfolio workflow.)',\n].join('\\n');\nreturn [{ json: { to: e.from_email, subject: 'Re: ' + e.subject, body, intent: 'pricing', inReplyTo: e.message_id } }];"
+      }
+    },
+    {
+      "id": "reply_support",
+      "name": "Draft Reply: Support",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const e = $('Classify Intent (runnable, no API key)').first().json;\n\nconst first = (e.from_name || 'there').split(' ')[0];\nconst body = [\n  'Hi ' + first + ',',\n  '',\n  'Thanks for flagging this - I have logged it and will look into it personally.',\n  'You will hear back within one working day. Replying with a screenshot or URL speeds things up.',\n  '',\n  'Kind regards,',\n  'Tameem Soliman',\n  'CompletaScale',\n  '',\n  '(Demo auto-reply generated by an n8n portfolio workflow.)',\n].join('\\n');\nreturn [{ json: { to: e.from_email, subject: 'Re: ' + e.subject, body, intent: 'support', inReplyTo: e.message_id } }];"
+      }
+    },
+    {
+      "id": "log_noreply",
+      "name": "Log: No Reply (spam / other)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/sheets/append",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sheet: 'Inbound Email Log', status: 'no_reply_' + $json.intent, from: $json.from_email, subject: $json.subject, received_at: $json.received_at }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "send",
+      "name": "Send Reply (mock email API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/email/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $json.to, subject: $json.subject, body: $json.body, in_reply_to: $json.inReplyTo }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "gmail_off",
+      "name": "Gmail: Send Reply (disabled, needs your Gmail credential)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2060,
+        60
+      ],
+      "disabled": true,
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $json.inReplyTo }}",
+        "message": "={{ $json.body }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "log_sent",
+      "name": "Log to Sheet: Replied (mock Google Sheets)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2380,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/sheets/append",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sheet: 'Inbound Email Log', status: 'replied', intent: $('Classify Intent (runnable, no API key)').first().json.intent, from: $('Classify Intent (runnable, no API key)').first().json.from_email, subject: $('Classify Intent (runnable, no API key)').first().json.subject, replied_at: new Date().toISOString() }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "slack_ok",
+      "name": "Slack: New Enquiry Alert (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2680,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#inbound-enquiries', text: 'Replied to ' + $('Classify Intent (runnable, no API key)').first().json.intent + ' enquiry from ' + $('Classify Intent (runnable, no API key)').first().json.from_email }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "queue",
+      "name": "Queue for Human Follow-up (send failed)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2380,
+        400
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "queue_0",
+              "name": "status",
+              "value": "send_failed",
+              "type": "string"
+            },
+            {
+              "id": "queue_1",
+              "name": "from",
+              "value": "={{ $('Classify Intent (runnable, no API key)').first().json.from_email }}",
+              "type": "string"
+            },
+            {
+              "id": "queue_2",
+              "name": "subject",
+              "value": "={{ $('Classify Intent (runnable, no API key)').first().json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "queue_3",
+              "name": "error",
+              "value": "={{ $json.error ? ($json.error.message || JSON.stringify($json.error)) : \"email provider error\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "log_failed",
+      "name": "Log to Sheet: Send Failed (mock Google Sheets)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2680,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/sheets/append",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sheet: 'Inbound Email Log', status: $json.status, from: $json.from, subject: $json.subject, error: $json.error }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "slack_fail",
+      "name": "Slack: Reply Failed Alert (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2980,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#inbound-enquiries', text: 'ACTION NEEDED: auto-reply failed for ' + $('Queue for Human Follow-up (send failed)').first().json.from + ' - ' + $('Queue for Human Follow-up (send failed)').first().json.error }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "err_trg",
+      "name": "On Workflow Error (Error Trigger)",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        860
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "err_fmt",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        860
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err_fmt_0",
+              "name": "workflow",
+              "value": "={{ $json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "err_fmt_1",
+              "name": "failed_node",
+              "value": "={{ $json.execution.lastNodeExecuted }}",
+              "type": "string"
+            },
+            {
+              "id": "err_fmt_2",
+              "name": "message",
+              "value": "={{ $json.execution.error.message }}",
+              "type": "string"
+            },
+            {
+              "id": "err_fmt_3",
+              "name": "execution_url",
+              "value": "={{ $json.execution.url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "err_slack",
+      "name": "Slack: Error Alert (mock webhook)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        860
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/slack/notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: '#automation-errors', text: 'Workflow failed: ' + $json.workflow + ' at ' + $json.failed_node + ' - ' + $json.message + ' ' + $json.execution_url }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Inbound Email (Webhook stand-in)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test (Sample Email)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "Valid Sender & Body?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Sender & Body?": {
+      "main": [
+        [
+          {
+            "node": "Classify Intent (runnable, no API key)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Rejected Input (mock Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Intent (runnable, no API key)": {
+      "main": [
+        [
+          {
+            "node": "Route by Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Intent": {
+      "main": [
+        [
+          {
+            "node": "Fetch Open Booking Slots (mock calendar)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Draft Reply: Pricing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Draft Reply: Support",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: No Reply (spam / other)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Open Booking Slots (mock calendar)": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply: Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply: Booking": {
+      "main": [
+        [
+          {
+            "node": "Send Reply (mock email API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply: Pricing": {
+      "main": [
+        [
+          {
+            "node": "Send Reply (mock email API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply: Support": {
+      "main": [
+        [
+          {
+            "node": "Send Reply (mock email API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply (mock email API)": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheet: Replied (mock Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue for Human Follow-up (send failed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheet: Replied (mock Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Slack: New Enquiry Alert (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue for Human Follow-up (send failed)": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheet: Send Failed (mock Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheet: Send Failed (mock Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Slack: Reply Failed Alert (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error (Error Trigger)": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Slack: Error Alert (mock webhook)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (needs your credential)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Intent Classifier (optional, disabled)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {
+    "Manual Test (Sample Email)": [
+      {
+        "json": {
+          "from_name": "Priya Nair",
+          "from_email": "priya.nair@example.com",
+          "subject": "Booking system for our physio clinic",
+          "body": "Hi, we run a small physiotherapy clinic and want an online booking site. Could we book a call this week to talk it through? Budget is around $3000.",
+          "message_id": "<demo-0001@example.com>"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Inbound email -> intent classification (keyword fallback, optional OpenAI agent) -> booking/pricing/support reply -> mock email send with error branch -> log + Slack alert. Error Trigger branch for global failures. Sample data only."
+  }
+}
